@@ -21,7 +21,7 @@ MANUAL_MODES = ("vehicle", "hand")
 # Per-lane parameters. The value in `timing` / `hand` is the default for the
 # lane type; a lane may override any of them in lane["params"].
 LANE_PARAM_KEYS = {
-    "auto": ("auto_clear_s", "auto_ticket_expiry_s", "min_green_s", "auto_far_merge_s"),
+    "auto": ("auto_clear_s", "auto_ticket_expiry_s", "min_green_s", "auto_far_merge_s", "auto_arrive_s"),
     "manual": ("manual_clear_s", "manual_max_pending", "min_green_s",
                "follow_max_per_round", "follow_arrive_s"),
     "special": ("special_green_s", "hold_s", "grace_ms", "confirm_show_s", "rearm_clear_s",
@@ -71,6 +71,8 @@ DEFAULTS: dict = {
         "auto_ticket_expiry_s": 7.0,
         "min_green_s": 2.0,         # Auto / Manual vehicle lanes: a green never ends before this (hand lanes use special_green_s)
         "auto_far_merge_s": 3.0,    # far sensor sees the same Auto again within this time after it cleared: no new ticket
+        "auto_arrive_s": 7.0,       # Auto lane green on its turn before the near sensor sees the Auto: ends if it is
+                                    # not seen there within this time (user 2026-11-04)
         # Manual vehicle lane with a follow sensor (lane["follow_sensor"], upstream of the stop-line sensor):
         "follow_max_per_round": 2,  # vehicles one round may let through (stop-line vehicle + followers), one green each
         # (one vehicle or two: the follow sensor's own gap hold decides; site C2.2 gap hold 1.2 s, user 2026-10-28)
@@ -163,7 +165,7 @@ def lane_kind(lane: dict) -> str:
 def lane_params(cfg: dict, lane: dict) -> dict:
     """Effective per-lane parameters: type defaults + the lane's overrides."""
     out = {k: cfg["timing"][k] for k in ("auto_clear_s", "auto_ticket_expiry_s", "min_green_s", "auto_far_merge_s",
-                                         "manual_clear_s", "special_green_s", "manual_max_pending",
+                                         "auto_arrive_s", "manual_clear_s", "special_green_s", "manual_max_pending",
                                          "follow_max_per_round", "follow_arrive_s")}
     out.update(cfg["hand"])
     out.update(lane.get("params") or {})
@@ -185,7 +187,7 @@ def validate(cfg: dict) -> list[str]:
     errors: list[str] = []
     t = cfg.get("timing", {})
     for key in (
-        "manual_clear_s", "auto_clear_s", "special_green_s", "auto_ticket_expiry_s",
+        "manual_clear_s", "auto_clear_s", "special_green_s", "auto_ticket_expiry_s", "auto_arrive_s",
         "switch_all_red_s", "display_ack_timeout_s", "display_link_timeout_s",
         "display_fault_timeout_s",
         "command_refresh_s", "startup_min_s",

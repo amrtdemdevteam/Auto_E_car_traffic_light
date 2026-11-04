@@ -78,24 +78,24 @@ def test_auto_waits_for_current_green_then_goes_before_older_manual():
     sim.until(lambda: sim.shown(4) == F.GO, limit=10)
 
 
-def test_auto_head_holds_junction_until_it_arrives():
+def test_auto_head_goes_green_without_waiting_for_the_near_sensor():
+    # 2026-11-04: was "holds the junction (all X) until it arrives"; now B1 green on its turn
     sim = Sim()
     sim.ready()
     sim.pulse("C1.2", 0.5)
     sim.on("C4")
-    sim.step(4.0)                                  # Auto still on its way (< 7 s)
-    assert sim.shown(4) == F.STOP and sim.shown(1) == F.STOP
-    sim.on("C1.1")
     sim.until(lambda: sim.shown(1) == F.GO, limit=2.5)
+    assert sim.shown(4) == F.STOP
 
 
-def test_auto_ticket_expires_after_7s_and_queue_moves_on():
+def test_auto_green_that_never_arrives_ends_and_queue_moves_on():
+    # 2026-11-04: was "ticket expires after 7 s"; now the green ends after auto_arrive_s 7 s
     sim = Sim()
     sim.ready()
     sim.pulse("C1.2", 0.5)
     sim.on("C4")
-    t = sim.until(lambda: sim.shown(4) == F.GO, limit=12)
-    assert 6.0 <= t <= 8.5
+    t = sim.until(lambda: sim.shown(4) == F.GO, limit=14)
+    assert 8.0 <= t <= 10.5                        # all-red + 7 s waiting green + all-red
     assert sim.shown(1) == F.STOP
 
 

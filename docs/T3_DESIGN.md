@@ -105,7 +105,7 @@
 
 - C1.2 rising → สร้างตั๋ว Auto (`matched=false`, หมดอายุใน `auto_ticket_expiry_s` = 7.0 s)
 - C1.1 rising → จับคู่กับตั๋ว Auto เก่าสุดที่ยังไม่ matched ถ้าไม่มีตั๋วให้จับคู่ C1.1 สร้างตั๋วใหม่ที่ matched แล้ว (ใช้กรณี C1.2 เสีย หรือตั๋วหมดอายุไปก่อน)
-- ตั๋วไม่ matched ภายใน 7 s → ทิ้งเฉพาะตั๋วนั้น (log `ticket_expired`)
+- ตั๋วไม่ matched ภายใน 7 s ระหว่างยังรอคิว → ทิ้งเฉพาะตั๋วนั้น (log `ticket_expired`) · ตั๋วที่ได้เขียวแล้วใช้ `auto_arrive_s` แทน (หัวข้อ 5.1)
 - เวลาจริง: C1.2 → C1.1 ประมาณ 5 s, รถจอดเช็ค lidar ~2 s แล้วออกตัว
 
 ---
@@ -113,11 +113,11 @@
 ## 5. การให้เขียวแต่ละประเภทเลน
 
 ### 5.1 Auto (เลน 1)
-1. ตั๋ว Auto อยู่หัวคิวแต่ยังไม่ matched → **แยกรอ ทุกจอ X ไม่ให้ Manual ไปก่อน** (รอได้ไม่เกินอายุตั๋ว)
-2. ตั๋ว matched และผ่าน barrier → B1 เขียว
-3. ระหว่างเขียว C1.1 rising → ตั๋ว Auto ที่ matched ถูกรวมเข้ารอบนี้
+1. ตั๋ว Auto ถึงหัวคิว → ผ่าน barrier → B1 เขียว **ไม่ต้องรอ C1.1** (2026-11-04 เดิมตั๋วที่ยังไม่ matched ทำให้แยกรอ ทุกจอ X จน C1.1 เห็นรถ คนขับงงว่าใครได้ไป)
+2. ตั๋วยังไม่ matched ตอนได้เขียว → เขียวรอจน C1.1 เห็นรถ ไม่เกิน `auto_arrive_s` = 7.0 s นับจากเริ่มเขียว · ไม่เห็น = จบเขียว (log `auto_not_arrived`, หน้าเว็บแจ้ง W102 จนกว่า C1.1 จะเห็นรถคันถัดไป)
+3. ระหว่างเขียว C1.1 rising → ตั๋ว Auto ที่ matched ถูกรวมเข้ารอบนี้ (C1.1 เห็นรถที่เขียวรออยู่ = รถคันนั้นถึง ไม่กินตั๋วของคันถัดไป)
 4. C1.1 filtered clear → นับ `auto_clear_s` = 4.0 s (จอยังเขียว ไม่เปลี่ยนภาพ)
-5. ครบ 4 s แล้วถ้าหัวคิวยังเป็นตั๋ว Auto → เขียวต่อ ไม่คั่น X (ถ้ายังไม่ matched ให้เขียวรอจน matched หรือหมดอายุ) ถ้าไม่มี → จบรอบ
+5. ครบ 4 s แล้วถ้าหัวคิวยังเป็นตั๋ว Auto → เขียวต่อ ไม่คั่น X (ถ้ายังไม่ matched ให้เขียวรอแบบข้อ 2 ไม่เกิน `auto_arrive_s` นับจากตอนนี้) ถ้าไม่มี → จบรอบ
 
 ### 5.2 Manual ปกติ (เลน 2, 4)
 1. เซนเซอร์ rising → ตั๋ว Manual (เลนหนึ่งมีตั๋วรอได้ไม่เกิน `manual_max_pending` = 1 ใบ รถคันเดียวที่เซนเซอร์เห็นเป็นหลายช่วง เช่น ตัวรถแล้วท้ายรถ/รถพ่วงเตี้ย ไม่ได้เขียวซ้ำ ตั๋วส่วนเกินถูกทิ้งและบันทึก `ticket_ignored`)
@@ -207,6 +207,7 @@
 | `timing.auto_clear_s` | 4.0 | ข้อกำหนด T3 |
 | `timing.special_green_s` | 3.0 | เท่า `manual_clear_s` (ลองก่อน) |
 | `timing.auto_ticket_expiry_s` | 7.0 | ข้อกำหนด T3 |
+| `timing.auto_arrive_s` | 7.0 | B1 เขียวก่อน C1.1 เห็นรถ: ไม่เห็นภายในเวลานี้นับจากเริ่มเขียว = จบเขียว · ผู้ใช้ 2026-11-04 |
 | `timing.switch_all_red_s` | 1.0 | ยืนยัน |
 | `timing.display_ack_timeout_s` | 2.0 | ยืนยัน |
 | `timing.display_link_timeout_s` | 5.0 | ยืนยัน (ตั้งในเฟิร์มแวร์ด้วย) |
@@ -219,7 +220,7 @@
 ### 8.1 ค่ารวม (global) กับค่ารายเลน (local)
 
 - **ค่ารวมของแยก** ใช้ร่วมทุกเลน: `timing.switch_all_red_s`, `display_ack_timeout_s`, `display_link_timeout_s`, `display_fault_timeout_s`, `command_refresh_s`, `startup_min_s`, `priority.auto_first`, `sensor_defaults.offline_timeout_s` / `recover_stable_s`, OTA, MQTT
-- **ค่าเริ่มต้นตามประเภทเลน** (อยู่ใน `timing` / `hand`): Auto → `auto_clear_s`, `auto_ticket_expiry_s`, `min_green_s`, `auto_far_merge_s` · Manual ตรวจรถ → `manual_clear_s`, `manual_max_pending`, `min_green_s` · Manual ยื่นมือ → `special_green_s`, `hold_s`, `grace_ms`, `confirm_show_s`, `rearm_clear_s`, `max_pending_per_lane`
+- **ค่าเริ่มต้นตามประเภทเลน** (อยู่ใน `timing` / `hand`): Auto → `auto_clear_s`, `auto_ticket_expiry_s`, `min_green_s`, `auto_far_merge_s`, `auto_arrive_s` · Manual ตรวจรถ → `manual_clear_s`, `manual_max_pending`, `min_green_s` · Manual ยื่นมือ → `special_green_s`, `hold_s`, `grace_ms`, `confirm_show_s`, `rearm_clear_s`, `max_pending_per_lane`
 - **ค่ารายเลน** `lanes[].params` ทับค่าเริ่มต้นของประเภทได้เฉพาะ key ของประเภทนั้น (เว้นว่าง = ใช้ค่าเริ่มต้น) เช่น `{"special_green_s": 6.0}`
 - **ค่ารายเซนเซอร์** `sensors.<id>` ทับ `sensor_defaults` ได้: `min_detect_cm`, `max_detect_cm`, `min_strength`, `debounce_ms`, `gap_hold_s`
 
@@ -411,6 +412,7 @@ broker: Mosquitto บน Pi `10.77.0.1:1883` (LAN จอแยกจาก Wi-Fi
 | E301 | ค่าตั้งใช้ไม่ได้ ไม่ควบคุมไฟ | `errors` ของสถานะ |
 | E401 | ระบบควบคุมไม่ตอบ | ไม่ได้รับสถานะ (stale) |
 | W101 | เซนเซอร์ไม่มีข้อมูล แต่เลนยังใช้ได้ (เช่น C1.2 ของ Auto) | `sensors[].online` = false |
+| W102 | B1 เขียวแล้วแต่ C1.1 ไม่เห็น Auto ภายใน `auto_arrive_s` (จบเขียวแล้ว) หายเมื่อ C1.1 เห็นรถคันถัดไป | `lanes[].near_missed` = true |
 | I501 / I502 | ปิดเลนโดยผู้ใช้ / ปิดในค่าตั้ง | reason `maintenance` / `config_disabled` |
 
 ---
@@ -459,7 +461,7 @@ esp32_display_t3/        เฟิร์มแวร์จอ T3 (แยกจ�
 tests/test_t3_*.py       unit test แบบจำลองเวลา ไม่ต้องใช้ฮาร์ดแวร์
 ```
 
-log แบบมีโครงสร้าง (ขึ้นต้นด้วย `T3 `): `sensor_rising`, `sensor_clear`, `sensor_offline`, `sensor_recovered`, `hand_progress`, `ticket_created`, `ticket_matched`, `ticket_expired`, `ticket_dropped`, `queue_selected`, `barrier_start`, `barrier_passed`, `green_granted`, `green_extended`, `green_ended`, `display_ack_timeout`, `display_fault_release`, `active_lane_fault`, `maintenance`, `config_apply`, `operator_command`
+log แบบมีโครงสร้าง (ขึ้นต้นด้วย `T3 `): `sensor_rising`, `sensor_clear`, `sensor_offline`, `sensor_recovered`, `hand_progress`, `ticket_created`, `ticket_matched`, `ticket_expired`, `auto_arrived`, `auto_not_arrived`, `ticket_dropped`, `queue_selected`, `barrier_start`, `barrier_passed`, `green_granted`, `green_extended`, `green_ended`, `display_ack_timeout`, `display_fault_release`, `active_lane_fault`, `maintenance`, `config_apply`, `operator_command`
 
 ---
 
@@ -533,4 +535,11 @@ log แบบมีโครงสร้าง (ขึ้นต้นด้ว�
   - Auto ยังได้ก่อนทุกตั๋ว (แทรกระหว่างคันที่ 1 กับคันที่ 2 ได้)
 - ความปลอดภัยไม่เปลี่ยน: เขียวทีละเลน, ทุกจอยืนยันไม่เขียวก่อนให้สิทธิ์ (tests `tests/test_t3_follow.py`)
 - ค่าบน Pi ก่อนแก้ (อ่านจากหน้าเว็บ 2026-10-28) อยู่ในบันทึกการคุยข้างบน
+
+## แก้ 2026-11-04 (Auto เขียวเมื่อถึงคิว)
+
+- ตกลงกับผู้ใช้ 2026-11-04: ถึงคิว Auto ให้ B1 เขียวเลย ไม่ต้องรอ C1.1 (เดิมทุกจอ X รอรถถึง คนงงว่าใครได้ไป)
+- เขียวรอรถถึง C1.1 ไม่เกิน `timing.auto_arrive_s` = 7.0 s นับจากเริ่มเขียว (ตั้งรายเลนได้) ไม่เห็น = จบเขียว + W102 · เห็นแล้วจบตามเดิม (`auto_clear_s`, `min_green_s`)
+- Auto คันถัดไประหว่างเลน 1 เขียว: กติกาเดียวกัน รอไม่เกิน `auto_arrive_s` นับจากคันแรกพ้นครบ `auto_clear_s`
+- ไม่เปลี่ยน: Auto ไม่ตัดเขียวเลนอื่น · ตั๋วที่รอเลนอื่นยังหมดอายุ `auto_ticket_expiry_s` · เขียวทีละเลน ทุกจอยืนยันไม่เขียวก่อนให้สิทธิ์ (tests `tests/test_t3_auto_early_green.py`)
 

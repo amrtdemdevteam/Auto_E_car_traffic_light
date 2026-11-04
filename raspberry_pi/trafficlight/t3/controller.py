@@ -58,7 +58,7 @@ class _Service:
     end_at: float | None = None
     served: int = 1
     follow: bool = False                # serving a follower ticket
-    arrived: bool = True                # follower reached the stop-line sensor
+    arrived: bool = True                # follower / early Auto reached the stop-line (near) sensor
 
 
 @dataclass
@@ -78,6 +78,7 @@ class Lane:
     pending_maint: bool = False
     test_until: float = 0.0
     round_count: int = 0               # vehicles counted in the current follow round
+    near_missed: bool = False          # auto: last early green ended without the near sensor seeing the Auto
 
     @property
     def sensors(self) -> list[str]:
@@ -298,6 +299,13 @@ class T3Controller:
             self.queue.add(lane.id, "auto", now, ev.sensor, matched=False, expires_at=expires)
             self._log(f"{ev.sensor} เจอ Auto → แทรกหน้าคิว", "auto_requested")
         elif lane.kind == "auto" and ev.sensor == lane.near:
+            lane.near_missed = False
+            svc = self.service
+            if svc is not None and svc.lane == lane.id and not svc.arrived:
+                # the Auto reaching the near sensor on its own (early) green: not the next Auto's ticket
+                svc.arrived = True
+                logger.info(f"T3 event=auto_arrived lane={lane.id} sensor={ev.sensor}")
+                return
             tk = self.queue.oldest_unmatched_auto(lane.id)
             serving = self.state == GREEN and self.active_lane == lane.id
             if tk is not None:
@@ -396,8 +404,8 @@ class T3Controller:
         head = self.queue.head(lambda lid: self.lane_ok(lid, now))
         if head is None:
             return
-        if head.kind == "auto" and not head.matched:
-            return  # hold the junction for the approaching Auto (<= ticket expiry)
+        # an Auto ticket goes green on its turn even before the near sensor sees the Auto
+        # (user 2026-11-04: holding every lane red until it arrived confused the drivers)
         self.state = SWITCHING
         self.barrier_started = now
         self._log(f"สลับเลน → เลน {head.lane} (ทุกจอ X)", "barrier_start", lane=head.lane)
@@ -441,7 +449,7 @@ class T3Controller:
         if not self._barrier_clear(now):
             return
         head = self.queue.head(lambda lid: self.lane_ok(lid, now))
-        if head is None or (head.kind == "auto" and not head.matched):
+        if head is None:
             self.state = IDLE
             return
         self._grant(head, now)
@@ -454,7 +462,9 @@ class T3Controller:
         self.queue.last_served_lane = lane.id
         self.active_lane = lane.id
         self.state = GREEN
-        self.service = _Service(lane.id, lane.kind, now, follow=ticket.follow, arrived=not ticket.follow)
+        # follower, or Auto not yet seen by the near sensor: the green waits for it (follow_arrive_s / auto_arrive_s)
+        self.service = _Service(lane.id, lane.kind, now, follow=ticket.follow,
+                                arrived=ticket.matched and not ticket.follow)
         if lane.kind == "special":
             self.service.end_at = now + float(lane.p["special_green_s"])
         self._log(f"เลน {lane.id} เขียว (ตั๋ว #{ticket.id})", "green_granted",
@@ -473,11 +483,18 @@ class T3Controller:
             sid = lane.near if lane.kind == "auto" else lane.sensor
             s = self.sensors[sid]
             if not svc.arrived:
-                # follower still driving up to the stop line: keep green until it is seen there
+                # follower / Auto still driving up to the stop line: keep green until it is seen there
+                arrive_s = float(lane.p["auto_arrive_s" if lane.kind == "auto" else "follow_arrive_s"])
                 if s.occupied:
                     svc.arrived = True
-                elif now - svc.started >= float(lane.p["follow_arrive_s"]):
-                    self._end_green(now, reason="follow_not_arrived")
+                elif now - svc.started >= arrive_s:
+                    if lane.kind == "auto":
+                        lane.near_missed = True
+                        self._log(f"{lane.near} ไม่เห็น Auto ภายใน {arrive_s:g} s หลังเลน {lane.id} เขียว",
+                                  "auto_not_arrived", lane=lane.id)
+                        self._end_green(now, reason="auto_not_arrived")
+                    else:
+                        self._end_green(now, reason="follow_not_arrived")
                     return
                 else:
                     return
@@ -499,7 +516,14 @@ class T3Controller:
         if head is not None and head.lane == lane.id and lane.kind != "manual":
             # (manual lanes never chain: one vehicle per green, all-red barrier in between)
             if head.kind == "auto" and not head.matched:
-                return  # next Auto is on its way: keep green (ends if the ticket expires)
+                # next Auto is on its way: keep green and wait for it like an early green (auto_arrive_s)
+                self.queue.remove(head, "merged")
+                svc.served += 1
+                svc.started = now
+                svc.clear_since = None
+                svc.arrived = False
+                self._log(f"เลน {lane.id} เขียวต่อ รอ Auto คันถัดไปถึง {lane.near}", "green_extended", lane=lane.id)
+                return
             self.queue.remove(head, "merged")
             svc.served += 1
             svc.clear_since = None if lane.kind != "special" else svc.clear_since
@@ -589,6 +613,7 @@ class T3Controller:
                 "frame": frame, "arg": arg, "green": self.active_lane == lane.id,
                 "tickets": len(self.queue.for_lane(lane.id)),
                 "hand": self.hands[lane.id].phase if lane.id in self.hands else None,
+                "near_missed": lane.near_missed,
                 "display_online": self._ack_online(lane.display, now),
                 "display_ack_age_s": None if ack is None else round(now - ack.at, 1),
                 "display_fw": None if ack is None else ack.fw,
