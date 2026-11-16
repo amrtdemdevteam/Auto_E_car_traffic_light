@@ -96,7 +96,11 @@ Current repository unit suite covers directional pair logic, reverse lockout, of
 
 ## T3 junction (5 lanes, web UI) — separate module
 
-T3 does not change V1. Full spec: `docs/T3_DESIGN.md`. Status: **in field use at the T3 junction since Oct 2026**, display firmware `t3-1.4.0` (ยื่นมือ 1/2, จุดฟ้ารอคิว; ลูกศรตามทิศ 31 แบบ ตั้งจากการ์ดเลน "ลูกศรตอนไฟเขียว").
+T3 does not change V1. Full spec: `docs/T3_DESIGN.md`. Status: **in field use at the T3 junction since Oct 2026**.
+
+On site now (checked on the Pi 2026-11-04): controller commit `c67475a` (Auto lane goes green on its turn, waits for C1.1 at most `auto_arrive_s` 7 s). Lane 3 is switched off (dark panel); its sensor moved to lane 2 as follow sensor C2.2. Lane 2 uses display B3 and lane 3 uses B2 (swapped against the original drawing, kept). Display firmware on site: B1 B3 B4 B5 `t3-1.4.0`, B2 `t3-1.4.1`; files in `firmware/t3/` are `t3-1.4.1`. Full site record: `C:\TPCAP_TRAFFIC_LIGHT\T3_PI_CURRENT_VERSION.md` (outside Git).
+
+`config/settings.t3.example.json` is the fresh-install template (original 5-lane layout, used by the tests). It is not the site configuration.
 
 ```bash
 sudo ./install.sh --t3                       # controller starts in CONFIG mode (no lane) + web UI service
@@ -111,4 +115,4 @@ sudo trafficlight-user add engineer01 --role editor
 - Release flow (PC): `tools\build_t3_firmware.bat` → commit + push → `tools\deploy_t3_to_pi.bat` → OTA each display → press เปิดเลน. Details: `docs/T3_DESIGN.md` section 14
 - Display frames are drawn in code: `esp32_display_t3/src/main.cpp` and `raspberry_pi/trafficlight/web/static/led.js` must stay identical
 - OTA password: `-DOTA_PASSWORD` in `esp32_display_t3/platformio.ini` (overrides `include/device_config.h`) and `ota.password` in the Pi settings must match
-- Tests: `PYTHONPATH=raspberry_pi python3 -m pytest -q tests`
+- Tests: `PYTHONPATH=raspberry_pi:tests python3 -m pytest -q tests` (Windows PowerShell: `$env:PYTHONPATH="raspberry_pi;tests"; python -m pytest -q tests`)
