@@ -68,7 +68,7 @@ sudo journalctl -u trafficlight -f
 Fresh install state: `install.sh` installs `trafficlight.service` but intentionally leaves it disabled/stopped until S1-S4 sensor mapping is complete. After sensor mapping/field deployment, `trafficlight.service` should be enabled and active; Mosquitto should remain enabled and active.
 
 ## ESP32 displays
-Canonical production project: `C:\TPCAP_TRAFFIC_LIGHT\AutoEcar_git\esp32_display`. Each environment derives its fixed IP from the display ID. Build the field environments explicitly (the legacy default `display1` is not the production symbol build):
+Canonical production project: `C:\TPCAP_TRAFFIC_LIGHT\01_AutoEcar_git\esp32_display`. Each environment derives its fixed IP from the display ID. Build the field environments explicitly (the legacy default `display1` is not the production symbol build):
 
 ```bash
 cd esp32_display

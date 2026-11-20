@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T3 Junction Sim v2</title>
+<!-- Concept simulator (design comparison with t3-simulator.html). Controller rules follow
+     raspberry_pi/trafficlight/t3/controller.py + queue.py; values from sim_pc/templates/settings.site.json
+     and the 2026-10-28 site changes (lane 3 off, C2.1/C2.2, hand hold 2 s). Not the Pi web UI. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0B1220; --surface:#111A2C; --card:#162034; --muted:#1F2A40; --line:rgba(148,163,184,.18);
+  --fg:#F1F5F9; --fg2:#A3B1C6; --fg3:#7C8BA3;
+  --go:#22C55E; --go-dim:rgba(34,197,94,.16); --stop:#EF4444; --stop-dim:rgba(239,68,68,.14);
+  --wait:#38BDF8; --amber:#F59E0B; --auto:#22D3EE; --manual:#FBBF24;
+  --road:#18233A; --road-edge:#3B4A66; --mark:#5B6B88;
+  --ring:#F8FAFC;
+  --r-sm:8px; --r-md:12px; --r-lg:16px;
+  --font:"Fira Sans","Noto Sans Thai","Leelawadee UI",Tahoma,sans-serif;
+  --mono:"Fira Code","Noto Sans Thai",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);min-height:100dvh}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px 20px;
+  border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0F1830,var(--bg))}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.brand .mark{width:36px;height:36px;border-radius:10px;background:var(--muted);display:grid;place-items:center}
+.brand h1{font-size:18px;margin:0;font-weight:600;letter-spacing:.2px}
+.brand p{margin:0;font-size:12.5px;color:var(--fg3)}
+.clock{font-family:var(--mono);font-size:20px;font-weight:500;padding:4px 12px;border-radius:var(--r-sm);background:var(--card);border:1px solid var(--line)}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:3px;gap:2px}
+.seg button{border:0;background:transparent;padding:6px 12px;border-radius:6px;min-height:34px;color:var(--fg2)}
+.seg button[aria-pressed="true"]{background:var(--muted);color:var(--fg)}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--card);
+  padding:8px 14px;border-radius:var(--r-sm);min-height:40px;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--muted);border-color:rgba(148,163,184,.35)}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn svg{width:18px;height:18px;flex:none}
+
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:16px 20px 24px;max-width:1500px;margin:0 auto}
+@media (max-width:1100px){main{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:16px}
+.panel h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--fg3);margin:0 0 12px}
+
+/* map */
+.mapwrap{position:relative}
+#map{width:100%;height:auto;display:block;border-radius:var(--r-md);background:#0D1526}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12.5px;color:var(--fg2)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.sensor-chip rect{transition:fill .12s}
+.veh{transition:none}
+
+/* phase */
+.phase{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center}
+.phase .lamp{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-family:var(--mono);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.06)}
+.phase .state{font-size:20px;font-weight:600}
+.phase .sub{color:var(--fg2);font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px}
+.kpi b{display:block;font-family:var(--mono);font-size:18px;font-weight:500}
+.kpi span{font-size:11.5px;color:var(--fg3)}
+.queue{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;min-height:30px;align-items:center}
+.tk{font-size:12.5px;padding:3px 9px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-family:var(--mono)}
+.tk.auto{border-color:rgba(34,211,238,.5);color:var(--auto)}
+.tk.follow{border-style:dashed}
+.tk.unmatched{opacity:.7}
+.empty{color:var(--fg3);font-size:13px}
+
+/* lanes */
+.lanes{display:grid;gap:8px}
+.lane{display:grid;grid-template-columns:76px 1fr;gap:12px;align-items:center;background:var(--card);
+  border:1px solid var(--line);border-radius:var(--r-md);padding:10px;transition:border-color .2s,background .2s}
+.lane.green{border-color:rgba(34,197,94,.55);background:linear-gradient(90deg,var(--go-dim),var(--card) 70%)}
+.lane.off{opacity:.55}
+.lane canvas{width:76px;height:76px;border-radius:8px;background:#05080F;display:block}
+.lane .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lane .name{font-weight:600}
+.badge{font-size:11.5px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--fg2);font-family:var(--mono)}
+.lane .meta{font-size:12.5px;color:var(--fg2);margin-top:2px}
+.lane .sens{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.sdot{font-size:11.5px;font-family:var(--mono);padding:1px 7px;border-radius:6px;background:var(--muted);color:var(--fg3)}
+.sdot.on{background:rgba(251,191,36,.18);color:var(--manual)}
+
+/* controls */
+.grid-actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.grid-actions .btn{justify-content:flex-start;text-align:left;font-size:14px}
+.hold{position:relative;overflow:hidden}
+.hold .fill{position:absolute;inset:0;background:rgba(245,158,11,.22);transform-origin:left;transform:scaleX(0)}
+.hold span{position:relative}
+.scenario{margin-top:12px;padding:12px;border-radius:var(--r-md);border:1px dashed rgba(245,158,11,.45);background:rgba(245,158,11,.06)}
+.scenario p{margin:4px 0 10px;font-size:13px;color:var(--fg2)}
+
+.bottom{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}
+@media (max-width:1100px){.bottom{grid-template-columns:1fr}}
+#tl{width:100%;height:170px;display:block}
+.log{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto;font-size:13px}
+.log li{display:grid;grid-template-columns:62px 1fr;gap:8px;padding:5px 2px;border-bottom:1px solid var(--line)}
+.log time{font-family:var(--mono);color:var(--fg3)}
+.log .g{color:var(--go)} .log .r{color:#FCA5A5} .log .b{color:var(--wait)} .log .a{color:var(--amber)}
+.note{font-size:12px;color:var(--fg3);margin-top:10px}
+.safety{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg2);margin-top:12px}
+.safety svg{width:16px;height:16px;color:var(--go)}
+@media (max-width:600px){header{padding:12px 16px}main{padding:12px 16px}.kpis{grid-template-columns:repeat(3,1fr)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="7" r="1.8" fill="#EF4444" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="#F59E0B" stroke="none"/><circle cx="12" cy="17" r="1.8" fill="#22C55E" stroke="none"/></svg>
+    </div>
+    <div>
+      <h1>แยก T3 · ตัวจำลอง v2</h1>
+      <p>ตัวจำลองแนวคิด เทียบดีไซน์กับ t3-simulator.html (ไม่ใช่หน้าเว็บจริงบน Pi)</p>
+    </div>
+  </div>
+  <div class="clock num" id="clock" aria-label="เวลาจำลอง">00:00.0</div>
+  <div class="seg" role="group" aria-label="ความเร็ว">
+    <button data-speed="1" aria-pressed="true">1×</button>
+    <button data-speed="2" aria-pressed="false">2×</button>
+    <button data-speed="4" aria-pressed="false">4×</button>
+  </div>
+  <button class="btn" id="pause" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>หยุด</span>
+  </button>
+  <button class="btn" id="reset">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>เริ่มใหม่</span>
+  </button>
+</header>
+
+<main>
+  <section class="panel mapwrap" aria-label="แผนที่แยก">
+    <h2>แผนที่แยก</h2>
+    <svg id="map" viewBox="20 10 860 585" role="img" aria-label="แผนที่แยก T3 พร้อมรถจำลอง">
+      <defs>
+        <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="10" height="10" fill="#1A2640"/><line x1="0" y1="0" x2="0" y2="10" stroke="#22314F" stroke-width="4"/>
+        </pattern>
+        <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5B6B88"/></marker>
+      </defs>
+      <!-- roads -->
+      <rect x="400" y="20" width="360" height="560" fill="var(--road)"/>
+      <rect x="30" y="250" width="370" height="90" fill="var(--road)"/>
+      <rect x="400" y="250" width="360" height="90" fill="url(#hatch)"/>
+      <rect x="760" y="250" width="110" height="90" fill="var(--road)"/>
+      <g stroke="var(--road-edge)" stroke-width="2">
+        <line x1="400" y1="20" x2="400" y2="250"/><line x1="400" y1="340" x2="400" y2="580"/>
+        <line x1="760" y1="20" x2="760" y2="250"/><line x1="760" y1="340" x2="760" y2="580"/>
+        <line x1="30" y1="250" x2="400" y2="250"/><line x1="30" y1="340" x2="400" y2="340"/>
+      </g>
+      <g stroke="var(--mark)" stroke-width="1.5" stroke-dasharray="8 8">
+        <line x1="520" y1="20" x2="520" y2="250"/><line x1="520" y1="340" x2="520" y2="580"/>
+        <line x1="640" y1="20" x2="640" y2="250"/><line x1="640" y1="340" x2="640" y2="580"/>
+      </g>
+      <!-- stop lines -->
+      <g stroke="#E2E8F0" stroke-width="4" opacity=".8">
+        <line x1="404" y1="394" x2="516" y2="394"/><line x1="524" y1="394" x2="636" y2="394"/>
+        <line x1="524" y1="198" x2="636" y2="198"/><line x1="644" y1="198" x2="756" y2="198"/>
+        <line x1="352" y1="254" x2="352" y2="336"/>
+      </g>
+      <text x="748" y="333" text-anchor="end" fill="#6B7A96" font-size="12" letter-spacing="2">พื้นที่แยก</text>
+      <!-- pillar & box A -->
+      <rect x="250" y="340" width="150" height="80" fill="#24314C"/>
+      <text x="325" y="408" text-anchor="middle" fill="#6B7A96" font-size="12">pillar</text>
+      <rect x="342" y="346" width="44" height="34" rx="6" fill="#CBD5E1"/>
+      <text x="364" y="369" text-anchor="middle" fill="#0B1220" font-size="16" font-weight="700">A</text>
+      <!-- flow arrows -->
+      <g stroke="#5B6B88" stroke-width="3" marker-end="url(#arr)">
+        <line x1="460" y1="575" x2="460" y2="530"/><line x1="580" y1="575" x2="580" y2="530"/>
+        <line x1="580" y1="25" x2="580" y2="70"/><line x1="700" y1="25" x2="700" y2="70"/>
+        <line x1="790" y1="295" x2="860" y2="295"/>
+      </g>
+      <text x="825" y="280" text-anchor="middle" fill="#6B7A96" font-size="12">ทางออก</text>
+      <!-- lane 3 closed -->
+      <g id="lane3off">
+        <rect x="40" y="258" width="300" height="74" rx="8" fill="rgba(11,18,32,.65)" stroke="#475569" stroke-dasharray="6 6"/>
+        <text x="190" y="300" text-anchor="middle" fill="#94A3B8" font-size="14" font-weight="600">เลน 3 ปิดถาวร · จอ B2 ดับ</text>
+      </g>
+      <!-- lane labels -->
+      <g font-size="15" font-weight="600" fill="#CBD5E1">
+        <text x="140" y="240">เลน 3</text>
+        <text x="410" y="568">เลน 2</text>
+        <text x="596" y="568">เลน 1</text>
+        <text x="530" y="40">เลน 4</text>
+        <text x="712" y="40">เลน 5</text>
+      </g>
+      <!-- distance C2.1 - C2.2 -->
+      <g stroke="#64748B" stroke-width="1" stroke-dasharray="3 4">
+        <line x1="420" y1="411" x2="420" y2="505"/>
+      </g>
+      <text x="414" y="462" text-anchor="end" fill="#94A3B8" font-size="12" class="num">7 m</text>
+      <g id="sensors" font-size="11.5" font-family="Fira Code, monospace"></g>
+      <g id="lamps"></g>
+      <g id="vehicles"></g>
+      <g id="hand" opacity="0">
+        <circle cx="640" cy="150" r="16" fill="rgba(245,158,11,.25)" stroke="#F59E0B"/>
+        <path d="M634 158v-12a2 2 0 0 1 4 0v6m0-8a2 2 0 0 1 4 0v8m0-6a2 2 0 0 1 4 0v8c0 4-3 7-7 7h-1c-3 0-5-2-6-4l-3-5a2 2 0 0 1 3-2l2 2" fill="none" stroke="#FBBF24" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </svg>
+    <div class="legend">
+      <span><i style="background:var(--auto)"></i>รถ Auto</span>
+      <span><i style="background:var(--manual)"></i>รถ Manual</span>
+      <span><i style="background:var(--go)"></i>จอเขียว</span>
+      <span><i style="background:var(--stop)"></i>จอ X</span>
+      <span><i style="background:var(--wait)"></i>รอคิว</span>
+      <span><i style="background:#FBBF24;border-radius:50%"></i>เซนเซอร์เจอรถ</span>
+    </div>
+  </section>
+
+  <aside style="display:grid;gap:16px;align-content:start">
+    <section class="panel" aria-live="polite">
+      <h2>ตัวควบคุม</h2>
+      <div class="phase">
+        <div class="lamp" id="phaseLamp">—</div>
+        <div><div class="state" id="phaseText">ว่าง</div><div class="sub" id="phaseSub">ไม่มีคิว</div></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><b id="kGreen" class="num">0.0</b><span>เขียวมาแล้ว (s)</span></div>
+        <div class="kpi"><b id="kAuto" class="num">—</b><span>Auto รอ (s)</span></div>
+        <div class="kpi"><b id="kGrants" class="num">0</b><span>ให้เขียว (ครั้ง)</span></div>
+      </div>
+      <div class="queue" id="queue"><span class="empty">คิวว่าง</span></div>
+      <div class="safety"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>
+        <span id="safetyText">เขียวทีละเลน · ทุกจอยืนยันไม่เขียวก่อนให้สิทธิ์</span></div>
+    </section>
+    <section class="panel">
+      <h2>เลนและจอ</h2>
+      <div class="lanes" id="lanes"></div>
+    </section>
+  </aside>
+
+  <section class="panel" style="grid-column:1/-1">
+    <h2>ปล่อยรถ</h2>
+    <div class="grid-actions">
+      <button class="btn" data-spawn="1"><svg viewBox="0 0 24 24" fill="none" stroke="#22D3EE" stroke-width="2" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="3"/><path d="M9 9h6"/></svg>Auto เลน 1</button>
+      <button class="btn" data-spawn="2"><svg viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="3"/></svg>Manual เลน 2</button>
+      <button class="btn" data-spawn="2x2"><svg viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2" aria-hidden="true"><rect x="7" y="2" width="10" height="9" rx="2"/><rect x="7" y="13" width="10" height="9" rx="2"/></svg>เลน 2 สองคันต่อกัน</button>
+      <button class="btn" data-spawn="4"><svg viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="3"/></svg>Manual เลน 4</button>
+      <button class="btn" data-spawn="5"><svg viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="3"/></svg>รถเข้าเลน 5</button>
+      <button class="btn hold" id="handBtn" aria-describedby="handHint"><span class="fill" id="handFill"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" aria-hidden="true"><path d="M8 13V5a1.5 1.5 0 0 1 3 0v6m0-7a1.5 1.5 0 0 1 3 0v7m0-5a1.5 1.5 0 0 1 3 0v8c0 4-3 7-7 7h-1c-2.5 0-4-1.5-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.5L8 15"/></svg>
+        <span>กดค้าง = ยื่นมือ C5</span></button>
+    </div>
+    <p class="note" id="handHint">ยื่นมือค้าง 2 s ได้คิว (ขึ้น 1/2 ที่ 1 s, OK ที่ 2 s) · เลน 5 เขียว 5 s · กด Space ค้างที่ปุ่มได้</p>
+    <div class="scenario">
+      <strong>เหตุการณ์ 29 ต.ค.</strong>
+      <p>เลน 2 ได้เขียว คนขับ Manual ไม่กล้าไปเพราะ Auto กำลังมา เขียวเลยค้าง ตอนนี้เขียว Manual ไม่มีเวลาสูงสุด (จบเมื่อพ้น C2.1 + 2 s) ในตัวจำลอง รถ Auto หยุดที่ไฟแดงเสมอ</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="incident">เล่นเหตุการณ์</button>
+        <button class="btn" id="goNow" disabled>คนขับเลน 2 ออกรถ</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="bottom">
+    <section class="panel">
+      <h2>ไทม์ไลน์ 60 วินาทีล่าสุด</h2>
+      <canvas id="tl" aria-label="ไทม์ไลน์สถานะแต่ละเลน"></canvas>
+      <p class="note">ค่าเวลาจาก sim_pc/templates/settings.site.json และการแก้หน้างาน 28 ต.ค. · ความเร็วรถและเวลาจอตอบ (0.15 s) เป็นค่าสมมติของตัวจำลองเท่านั้น</p>
+    </section>
+    <section class="panel">
+      <h2>เหตุการณ์ล่าสุด</h2>
+      <ul class="log" id="log"></ul>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- values (site, 2026-10-28)
+const T = { loop_hz:20, switch_all_red_s:0.5, auto_clear_s:3.0, auto_ticket_expiry_s:7.0, auto_far_merge_s:3.0,
+  min_green_s:2.0, manual_clear_s:2.0, manual_max_pending:1, follow_max_per_round:2, follow_arrive_s:7.0,
+  special_green_s:5.0, hold_s:2.0, confirm_show_s:1.0, rearm_clear_s:0.5, max_pending_per_lane:1 };
+const SIM = { ack_s:0.15, gap_px:12 };            // simulator only (not from the Pi)
+const SENSORS = {
+  "C1.1":{lane:1, s:229, gap:1.2, deb:0.2, x:580, y:411}, "C1.2":{lane:1, s:149, gap:1.2, deb:0.2, x:580, y:491},
+  "C2.1":{lane:2, s:229, gap:1.0, deb:0.2, x:460, y:411}, "C2.2":{lane:2, s:135, gap:1.2, deb:0.2, x:460, y:505},
+  "C4":{lane:4, s:209, gap:1.0, deb:0.4, x:600, y:179}, "C5":{lane:5, hand:true, x:640, y:183},
+};
+const LANES = [
+  {id:1, kind:"auto", disp:1, near:"C1.1", far:"C1.2", stopS:248, path:[[580,640],[580,315],[880,315]], name:"เลน 1", type:"Auto"},
+  {id:2, kind:"manual", disp:3, sensor:"C2.1", follow:"C2.2", stopS:248, waitS:190, path:[[460,640],[460,-40]], name:"เลน 2", type:"Manual"},
+  {id:3, kind:"special", disp:2, off:true, name:"เลน 3", type:"ปิด"},
+  {id:4, kind:"manual", disp:4, sensor:"C4", stopS:230, waitS:176, path:[[600,-30],[600,270],[880,270]], name:"เลน 4", type:"Manual"},
+  {id:5, kind:"special", disp:5, sensor:"C5", stopS:230, path:[[700,-30],[700,290],[880,290]], name:"เลน 5", type:"ยื่นมือ"},
+];
+const L = Object.fromEntries(LANES.map(l => [l.id, l]));
+LANES.forEach(l => { if (!l.path) return; l.cum=[0]; for (let i=1;i<l.path.length;i++){const [a,b]=[l.path[i-1],l.path[i]]; l.cum.push(l.cum[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]));} l.len=l.cum.at(-1); });
+function pointAt(l, s){ s=Math.max(0,Math.min(l.len,s)); let i=1; while(i<l.cum.length-1 && l.cum[i]<s) i++;
+  const a=l.path[i-1], b=l.path[i], f=(s-l.cum[i-1])/(l.cum[i]-l.cum[i-1]||1); return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f]; }
+
+// ---------------------------------------------------------------- state
+let S;
+function reset(){
+  S = { now:0, state:"IDLE", active:null, svc:null, barrierAt:0, queue:[], tkId:1, grants:0, log:[], vehicles:[], vid:1,
+    disp:{}, dirty:new Set(), sens:{}, hand:{down:false, since:null, phase:"idle", okUntil:0, clearSince:null},
+    round:{2:0}, tl:[], tlAcc:0, timers:[], lastRendered:{} };
+  for (const d of [1,2,3,4,5]) S.disp[d] = {cmd:"X", shown:"X", applyAt:null};
+  for (const id in SENSORS) S.sens[id] = {occ:false, raw:false, riseStart:null, rawClear:null, lastClear:null};
+  document.getElementById("log").innerHTML = "";
+  document.getElementById("vehicles").innerHTML = "";
+  log("ระบบพร้อม", "g");
+}
+function log(msg, cls=""){
+  const li=document.createElement("li");
+  li.innerHTML=`<time>${fmt(S.now)}</time><span class="${cls}"></span>`; li.lastChild.textContent=msg;
+  const ul=document.getElementById("log"); ul.prepend(li); while(ul.children.length>80) ul.lastChild.remove();
+}
+const fmt = t => `${String(Math.floor(t/60)).padStart(2,"0")}:${(t%60).toFixed(1).padStart(4,"0")}`;
+
+// ---------------------------------------------------------------- queue (queue.py order)
+function addTicket(lane, kind, src, o={}){ const t={id:S.tkId++, lane, kind, src, at:S.now, matched:o.matched??true, exp:o.exp??null, follow:!!o.follow}; S.queue.push(t); return t; }
+const forLane = id => S.queue.filter(t => t.lane===id);
+function ordered(){
+  const key = t => {
+    if (t.follow){ const own=S.queue.filter(o=>o.lane===t.lane && !o.follow); if (own.length){ const k=key(own.reduce((a,b)=>a.id<b.id?a:b)); return [...k.slice(0,-1), t.id]; } }
+    return [t.kind==="auto"?0:1, t.follow?0:1, 0, t.at, rr(t.lane), t.id];
+  };
+  return [...S.queue].sort((a,b)=>{const x=key(a),y=key(b); for(let i=0;i<x.length;i++){ if(x[i]!==y[i]) return x[i]-y[i]; } return 0;});
+}
+function rr(lane){ const order=[1,2,3,4,5]; if(S.lastServed==null) return order.indexOf(lane); const st=order.indexOf(S.lastServed)+1; return (order.indexOf(lane)-st+order.length)%order.length; }
+const head = () => ordered()[0] || null;
+const removeTk = t => { S.queue = S.queue.filter(x => x!==t); };
+
+// ---------------------------------------------------------------- sensors
+function updateSensors(){
+  for (const id in SENSORS){
+    const cfg=SENSORS[id], s=S.sens[id]; if (cfg.hand) continue;
+    const lane=L[cfg.lane];
+    s.raw = S.vehicles.some(v => v.lane===lane.id && v.s-v.len<=cfg.s && cfg.s<=v.s);
+    if (s.raw){ s.rawClear=null;
+      if (!s.occ){ if (s.riseStart==null) s.riseStart=S.now; if (S.now-s.riseStart>=cfg.deb){ s.occ=true; s.riseStart=null; onRising(lane, id); } } }
+    else { s.riseStart=null;
+      if (s.occ){ if (s.rawClear==null) s.rawClear=S.now; if (S.now-s.rawClear>=cfg.gap){ s.occ=false; s.lastClear=S.now; } } }
+  }
+}
+function onRising(lane, sid){
+  if (lane.kind==="manual" && sid===lane.follow) return onFollow(lane, sid);
+  if (lane.kind==="manual"){
+    const svc=S.svc;
+    if (svc && svc.lane===lane.id && !svc.arrived){ svc.arrived=true; return; }        // follower reached the stop line
+    if (forLane(lane.id).length < T.manual_max_pending){ addTicket(lane.id,"manual",sid); S.round[lane.id]=1; log(`${sid} เจอรถ → เลน ${lane.id} ได้คิว`,"b"); }
+  } else if (lane.kind==="auto" && sid===lane.far){
+    const waiting=S.queue.find(t=>t.lane===lane.id && t.kind==="auto" && !t.matched);
+    if (waiting){ waiting.exp=Math.max(waiting.exp||0, S.now+T.auto_ticket_expiry_s); return; }
+    const lc=S.sens[sid].lastClear; if (lc!=null && S.now-lc<T.auto_far_merge_s) return;
+    addTicket(lane.id,"auto",sid,{matched:false, exp:S.now+T.auto_ticket_expiry_s}); log(`${sid} เจอ Auto → แทรกหน้าคิว`,"b");
+  } else if (lane.kind==="auto" && sid===lane.near){
+    const tk=S.queue.find(t=>t.lane===lane.id && t.kind==="auto" && !t.matched);
+    const serving=S.state==="GREEN" && S.active===lane.id;
+    if (tk){ tk.matched=true; if (serving){ removeTk(tk); } }
+    else if (!serving) addTicket(lane.id,"auto",sid);
+  }
+}
+function onFollow(lane, sid){
+  const busy = forLane(lane.id).length>0 || S.active===lane.id;
+  if (!busy || S.round[lane.id]>=T.follow_max_per_round || forLane(lane.id).some(t=>t.follow)) return;
+  addTicket(lane.id,"manual",sid,{follow:true}); S.round[lane.id]++;
+  log(`${sid} เจอคันถัดไป → เลน ${lane.id} ได้คิวต่อ`,"b");
+}
+function updateHand(){
+  const h=S.hand, lane=L[5];
+  const canAccept = forLane(5).length < T.max_pending_per_lane;
+  S.sens.C5.occ = h.down;
+  if (h.phase==="ok" && S.now>=h.okUntil) h.phase = "rearm";
+  if (h.phase==="rearm"){ if (!h.down){ if (h.clearSince==null) h.clearSince=S.now; if (S.now-h.clearSince>=T.rearm_clear_s){ h.phase="idle"; h.clearSince=null; } } else h.clearSince=null; return; }
+  if (h.phase==="idle" && h.down){ h.phase="hold"; h.since=S.now; }
+  if (h.phase==="hold"){
+    if (!h.down){ h.phase="idle"; return; }
+    if (S.now-h.since>=T.hold_s && canAccept){ addTicket(lane.id,"special","C5"); h.phase="ok"; h.okUntil=S.now+T.confirm_show_s; log("เลน 5 ค้างมือครบ → ได้คิว","b"); }
+  }
+}
+
+// ---------------------------------------------------------------- controller (controller.py)
+function setCmd(d, f){ const x=S.disp[d]; if (x.cmd!==f){ x.cmd=f; x.applyAt=S.now+SIM.ack_s; } }
+function barrierClear(){ for (const d of [...S.dirty]){ const x=S.disp[d]; if (x.applyAt==null && x.shown!=="GO") S.dirty.delete(d); } return S.dirty.size===0; }
+function tick(){
+  updateSensors(); updateHand();
+  for (const t of S.queue.filter(t=>!t.matched && t.exp!=null && S.now>=t.exp)){ removeTk(t); log(`คิว Auto #${t.id} หมดอายุ (C1.1 ไม่เจอรถใน ${T.auto_ticket_expiry_s} s)`,"a"); }
+  if (S.state!=="SWITCHING") barrierClear();
+  if (S.state==="IDLE"){ const h=head(); if (h && !(h.kind==="auto" && !h.matched)){ S.state="SWITCHING"; S.barrierAt=S.now; log(`สลับเลน → เลน ${h.lane} (ทุกจอ X)`); } }
+  else if (S.state==="SWITCHING"){
+    if (S.now-S.barrierAt>=T.switch_all_red_s && barrierClear()){
+      const h=head(); if (!h || (h.kind==="auto" && !h.matched)) S.state="IDLE"; else grant(h);
+    }
+  } else if (S.state==="GREEN") tickGreen();
+  for (const l of LANES) setCmd(l.disp, frameFor(l));
+  for (const d in S.disp){ const x=S.disp[d]; if (x.applyAt!=null && S.now>=x.applyAt){ x.shown=x.cmd; x.applyAt=null; } }
+}
+function grant(t){
+  const anyGreen = Object.values(S.disp).some(x=>x.shown==="GO");
+  if (S.active!=null || S.dirty.size || anyGreen){ log("ห้ามให้เขียว: ยังมีจอเขียว/ยังไม่ยืนยัน","r"); return; }   // safety, as the asserts in _grant
+  removeTk(t); S.lastServed=t.lane; S.active=t.lane; S.state="GREEN"; S.grants++;
+  S.svc={lane:t.lane, started:S.now, arrived:!t.follow, clearSince:null, endAt: L[t.lane].kind==="special" ? S.now+T.special_green_s : null};
+  log(`เลน ${t.lane} เขียว (คิว #${t.id}${t.follow?" ต่อคิว":""})`,"g");
+}
+function tickGreen(){
+  const lane=L[S.active], svc=S.svc; let done;
+  if (lane.kind==="special") done = S.now>=svc.endAt;
+  else {
+    const s=S.sens[lane.kind==="auto"?lane.near:lane.sensor];
+    if (!svc.arrived){ if (s.occ) svc.arrived=true; else if (S.now-svc.started>=T.follow_arrive_s) return endGreen("คันต่อคิวไม่มาถึง"); else return; }
+    if (s.occ && lane.kind!=="manual") svc.clearSince=null;
+    else if (!s.occ && svc.clearSince==null) svc.clearSince=Math.max(svc.started, s.lastClear??svc.started);
+    const hold = lane.kind==="auto" ? T.auto_clear_s : T.manual_clear_s;
+    done = svc.clearSince!=null && S.now-svc.clearSince>=hold && S.now-svc.started>=T.min_green_s;
+  }
+  if (!done) return;
+  const h=head();
+  if (h && h.lane===lane.id && lane.kind!=="manual"){
+    if (h.kind==="auto" && !h.matched) return;
+    removeTk(h); if (lane.kind==="special") svc.endAt=S.now+T.special_green_s; else { svc.started=S.now; svc.clearSince=null; }
+    log(`เลน ${lane.id} เขียวต่อ (คันถัดไปของเลนเดิม)`,"g"); return;
+  }
+  endGreen(lane.kind==="special" ? `ครบ ${T.special_green_s} s` : "รถพ้นแล้ว");
+}
+function endGreen(reason){
+  const lane=L[S.active]; log(`เลน ${lane.id} จบไฟเขียว (${reason})`,"r");
+  S.active=null; S.svc=null; S.state="IDLE"; if (!forLane(lane.id).length) S.round[lane.id]=0;
+  setCmd(lane.disp, frameFor(lane)); S.dirty.add(lane.disp);
+}
+function frameFor(l){
+  if (l.off) return "DARK";
+  if (S.state==="GREEN" && S.active===l.id) return "GO";
+  if (l.id===5){ const h=S.hand; if (h.phase==="hold") return S.now-h.since>=T.hold_s/2 ? "HALF" : "HOLD"; if (h.phase==="ok") return "OK"; }
+  return forLane(l.id).length ? "WAIT" : "X";
+}
+
+// ---------------------------------------------------------------- vehicles
+function spawn(lane, o={}){
+  const l=L[lane]; const last=S.vehicles.filter(v=>v.lane===lane).at(-1);
+  if (last && last.s-last.len < 8) { S.timers.push({at:S.now+0.5, fn:()=>spawn(lane,o)}); return; }
+  const v={id:S.vid++, lane, s:0, v:0, len:l.kind==="auto"?48:42, auto:l.kind==="auto", hes:!!o.hes, passed:false,
+    vmax:l.kind==="auto"?60:70};
+  S.vehicles.push(v);
+}
+function laneGreenShown(l){ return S.disp[l.disp].shown==="GO" && S.active===l.id; }
+function moveVehicles(dt){
+  for (const l of LANES){ if (!l.path) continue;
+    const vs=S.vehicles.filter(v=>v.lane===l.id).sort((a,b)=>b.s-a.s);
+    vs.forEach((v,i)=>{
+      let cap=Infinity;
+      // manual lanes: one vehicle per green; the next one stays back in the queue until that green ends
+      const used = l.kind==="manual" && S.svc && S.svc.lane===l.id && S.svc.crossed>=1;
+      if (!v.passed && (!laneGreenShown(l) || v.hes || used)) cap = used ? l.waitS : l.stopS;
+      if (i>0){ const p=vs[i-1]; cap=Math.min(cap, p.s-p.len-SIM.gap_px); }
+      const dist=Math.max(0,cap-v.s), want=Math.min(v.vmax, Math.sqrt(2*90*dist));
+      v.v = want<v.v ? want : Math.min(want, v.v+110*dt);
+      v.s = Math.min(v.s+v.v*dt, cap===Infinity?Infinity:Math.max(v.s,cap));
+      if (!v.passed && v.s>l.stopS+1){ v.passed=true; if (S.svc && S.svc.lane===l.id) S.svc.crossed=(S.svc.crossed||0)+1; }
+    });
+  }
+  S.vehicles = S.vehicles.filter(v => { if (v.s-v.len > L[v.lane].len){ document.getElementById("veh"+v.id)?.remove(); return false; } return true; });
+  document.getElementById("goNow").disabled = !S.vehicles.some(v=>v.hes && !v.passed);
+}
+
+// ---------------------------------------------------------------- LED panels (concept frames, not the firmware bitmaps)
+const FONT={H:["10001","10001","10001","11111","10001","10001","10001"],O:["01110","10001","10001","10001","10001","10001","01110"],
+  L:["10000","10000","10000","10000","10000","10000","11111"],D:["11110","10001","10001","10001","10001","10001","11110"],
+  1:["00100","01100","00100","00100","00100","00100","01110"],"/":["00001","00010","00010","00100","01000","01000","10000"],
+  2:["01110","10001","00001","00010","00100","01000","11111"],K:["10001","10010","10100","11000","10100","10010","10001"]};
+function bitmap(frame){
+  const g=Array.from({length:32},()=>Array(32).fill(null)), put=(x,y,c)=>{ if(x>=0&&x<32&&y>=0&&y<32) g[y][x]=c; };
+  const text=(str,y,c)=>{ const w=str.length*6-1; let x0=Math.floor((32-w)/2); for (const ch of str){ FONT[ch].forEach((row,r)=>[...row].forEach((b,k)=>b==="1"&&put(x0+k,y+r,c))); x0+=6; } };
+  if (frame==="GO"){ for(let y=13;y<29;y++) for(let x=13;x<19;x++) put(x,y,"#22C55E"); for(let r=0;r<11;r++) for(let x=16-r-1;x<=15+r+1;x++) put(x,3+r,"#22C55E"); }
+  if (frame==="X"||frame==="WAIT"){ for(let i=5;i<27;i++) for(let t=-1;t<=1;t++){ put(i+t,i,"#EF4444"); put(31-i+t,i,"#EF4444"); } }
+  if (frame==="WAIT") for(let y=27;y<31;y++) for(let x=27;x<31;x++) put(x,y,"#38BDF8");
+  if (frame==="HOLD") text("HOLD",12,"#F59E0B");
+  if (frame==="HALF") text("1/2",12,"#F59E0B");
+  if (frame==="OK") text("OK",12,"#22C55E");
+  return g;
+}
+function drawPanel(cv, frame){
+  const dpr=window.devicePixelRatio||1, px=76; if (cv.width!==px*dpr){ cv.width=cv.height=px*dpr; }
+  const c=cv.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); c.fillStyle="#05080F"; c.fillRect(0,0,px,px);
+  const g=bitmap(frame), step=px/32;
+  for (let y=0;y<32;y++) for (let x=0;x<32;x++){ c.fillStyle=g[y][x]||(frame==="DARK"?"#080B12":"#111827"); c.beginPath(); c.arc(x*step+step/2,y*step+step/2,step*0.38,0,7); c.fill(); }
+}
+
+// ---------------------------------------------------------------- UI build
+const svgNS="http://www.w3.org/2000/svg";
+const el=(tag,attrs,parent)=>{ const e=document.createElementNS(svgNS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); parent&&parent.appendChild(e); return e; };
+function buildMap(){
+  const sg=document.getElementById("sensors");
+  for (const id in SENSORS){ const s=SENSORS[id]; const g=el("g",{class:"sensor-chip",id:"s_"+id},sg);
+    if (s.hand){ el("circle",{cx:s.x,cy:s.y,r:14,fill:"#0E2A33",stroke:"#22D3EE","stroke-width":2},g); el("text",{x:s.x,y:s.y+4,"text-anchor":"middle",fill:"#A5F3FC","font-weight":600},g).textContent=id; continue; }
+    const w=id.length*7.5+12; el("rect",{x:s.x-w/2,y:s.y-11,width:w,height:22,rx:5,fill:"#1E293B",stroke:"#64748B"},g);
+    el("text",{x:s.x,y:s.y+4,"text-anchor":"middle",fill:"#E2E8F0"},g).textContent=id; }
+  const lg=document.getElementById("lamps");
+  const pos={1:[628,420],2:[508,420],3:[372,236],4:[548,176],5:[740,176]};
+  for (const l of LANES){ const [x,y]=pos[l.id]; const g=el("g",{id:"lamp"+l.id},lg);
+    el("rect",{x:x-13,y:y-13,width:26,height:26,rx:6,fill:"#05080F",stroke:"#334155"},g);
+    el("circle",{cx:x,cy:y,r:8,fill:"#111827"},g);
+    el("text",{x:x,y:l.id>=4 ? y-19 : y+27,"text-anchor":"middle",fill:"#94A3B8","font-size":10.5,"font-family":"Fira Code, monospace"},g).textContent="B"+l.disp; }
+  const box=document.getElementById("lanes");
+  for (const l of LANES){
+    const d=document.createElement("div"); d.className="lane"+(l.off?" off":""); d.id="lane"+l.id;
+    const sens=[l.near,l.far,l.sensor,l.follow].filter(Boolean);
+    d.innerHTML=`<canvas aria-label="จอ B${l.disp}"></canvas><div><div class="top"><span class="name">${l.name}</span><span class="badge">${l.type}</span><span class="badge">จอ B${l.disp}</span></div>
+      <div class="meta" id="meta${l.id}"></div><div class="sens">${sens.map(s=>`<span class="sdot" id="sd_${s.replace(".","_")}">${s}</span>`).join("")}</div></div>`;
+    box.appendChild(d);
+  }
+}
+function vehicleNode(v){
+  const g=el("g",{id:"veh"+v.id,class:"veh"},document.getElementById("vehicles"));
+  const fill=v.auto?"#22D3EE":"#FBBF24";
+  el("rect",{x:-v.len/2,y:-13,width:v.len,height:26,rx:6,fill,opacity:.95},g);
+  el("rect",{x:v.len/2-12,y:-10,width:8,height:20,rx:2,fill:"#0B1220",opacity:.55},g);
+  el("text",{x:-4,y:4,"text-anchor":"middle","font-size":11,"font-weight":700,fill:"#0B1220",transform:"rotate(90)"},g).textContent=v.auto?"A":(v.hes?"?":"M");
+  return g;
+}
+const META = {
+  1:()=>`Auto ก่อนเสมอ · เขียวต่อ ${T.auto_clear_s} s หลังพ้น C1.1 · รอถึง C1.1 ≤ ${T.auto_ticket_expiry_s} s`,
+  2:()=>`ต่อคิวสูงสุด ${T.follow_max_per_round} คัน · เขียวต่อ ${T.manual_clear_s} s หลังพ้น C2.1 · ไม่มีเวลาสูงสุด`,
+  3:()=>`ปิดถาวร (28 ต.ค.) · จอดับ t3-1.4.1`,
+  4:()=>`เขียวต่อ ${T.manual_clear_s} s หลังพ้น C4 · เขียวอย่างน้อย ${T.min_green_s} s`,
+  5:()=>`ยื่นมือค้าง ${T.hold_s} s · เขียว ${T.special_green_s} s`,
+};
+const FRAME_TXT={GO:"เขียว",X:"X",WAIT:"X · รอคิว",HOLD:"HOLD",HALF:"1/2",OK:"OK",DARK:"ดับ"};
+function render(){
+  document.getElementById("clock").textContent=fmt(S.now);
+  for (const v of S.vehicles){ const l=L[v.lane]; const g=document.getElementById("veh"+v.id)||vehicleNode(v);
+    const f=pointAt(l,v.s), r=pointAt(l,v.s-v.len), cx=(f[0]+r[0])/2, cy=(f[1]+r[1])/2, a=Math.atan2(f[1]-r[1],f[0]-r[0])*180/Math.PI;
+    g.setAttribute("transform",`translate(${cx},${cy}) rotate(${a})`); g.style.display = v.s-v.len>-40 ? "" : "none"; }
+  for (const id in SENSORS){ const on=S.sens[id].occ; const g=document.getElementById("s_"+id); const shape=g.firstChild;
+    shape.setAttribute("fill", on ? (SENSORS[id].hand?"#3B2A08":"#3A2E0A") : (SENSORS[id].hand?"#0E2A33":"#1E293B"));
+    shape.setAttribute("stroke", on ? "#FBBF24" : (SENSORS[id].hand?"#22D3EE":"#64748B"));
+    document.getElementById("sd_"+id.replace(".","_"))?.classList.toggle("on",on); }
+  document.getElementById("hand").setAttribute("opacity", S.hand.down?1:0);
+  const hf=S.hand.phase==="hold"?Math.min(1,(S.now-S.hand.since)/T.hold_s):(S.hand.phase==="ok"?1:0);
+  document.getElementById("handFill").style.transform=`scaleX(${hf})`;
+  for (const l of LANES){
+    const shown=S.disp[l.disp].shown, card=document.getElementById("lane"+l.id);
+    card.classList.toggle("green", shown==="GO");
+    if (S.lastRendered[l.id]!==shown){ drawPanel(card.querySelector("canvas"), shown); S.lastRendered[l.id]=shown; }
+    const lampC={GO:"#22C55E",X:"#EF4444",WAIT:"#38BDF8",HOLD:"#F59E0B",HALF:"#F59E0B",OK:"#22C55E",DARK:"#111827"}[shown];
+    const lamp=document.getElementById("lamp"+l.id).children[1]; lamp.setAttribute("fill",lampC);
+    lamp.style.filter = shown==="GO" ? "drop-shadow(0 0 6px #22C55E)" : "none";
+    document.getElementById("meta"+l.id).textContent = `จอ: ${FRAME_TXT[shown]} · ${META[l.id]()}`;
+  }
+  const lamp=document.getElementById("phaseLamp"), txt=document.getElementById("phaseText"), sub=document.getElementById("phaseSub");
+  if (S.state==="GREEN"){ lamp.style.background="var(--go)"; lamp.style.color="#052e16"; lamp.textContent=S.active; txt.textContent=`เลน ${S.active} เขียว`;
+    sub.textContent = S.svc && !S.svc.arrived ? "รอคันต่อคิวถึง C2.1" : (S.svc?.clearSince!=null ? `รถพ้นแล้ว ${(S.now-S.svc.clearSince).toFixed(1)} s` : "รถยังอยู่บนเซนเซอร์"); }
+  else if (S.state==="SWITCHING"){ lamp.style.background="var(--stop)"; lamp.style.color="#fff"; lamp.textContent="X"; txt.textContent="สลับเลน · ทุกจอ X";
+    sub.textContent = S.dirty.size ? `รอจอยืนยัน: ${[...S.dirty].map(d=>"B"+d).join(", ")}` : `all-red ${T.switch_all_red_s} s`; }
+  else { lamp.style.background="var(--muted)"; lamp.style.color="var(--fg2)"; lamp.textContent="—"; txt.textContent="ว่าง";
+    const h=head(); sub.textContent = h ? (h.kind==="auto"&&!h.matched ? "กันแยกไว้ให้ Auto ที่กำลังมา" : "กำลังเริ่มสลับ") : "ไม่มีคิว"; }
+  document.getElementById("kGreen").textContent = S.svc ? (S.now-S.svc.started).toFixed(1) : "0.0";
+  const at=S.queue.filter(t=>t.kind==="auto").map(t=>t.at); document.getElementById("kAuto").textContent = at.length ? (S.now-Math.min(...at)).toFixed(1) : "—";
+  document.getElementById("kAuto").style.color = at.length && S.now-Math.min(...at) > 10 ? "var(--amber)" : "";
+  document.getElementById("kGrants").textContent=S.grants;
+  const q=document.getElementById("queue"), ord=ordered();
+  q.innerHTML = ord.length ? "" : '<span class="empty">คิวว่าง</span>';
+  ord.forEach((t,i)=>{ const s=document.createElement("span"); s.className=`tk ${t.kind}${t.follow?" follow":""}${t.matched?"":" unmatched"}`;
+    s.textContent=`${i+1}. เลน ${t.lane}${t.follow?" ต่อคิว":""}${t.kind==="auto"&&!t.matched?" (รอถึง C1.1)":""} · ${(S.now-t.at).toFixed(0)} s`; q.appendChild(s); });
+  drawTimeline();
+}
+function sampleTimeline(){
+  S.tl.push(LANES.map(l=>{ const f=S.disp[l.disp].shown; return f==="GO"?"G":f==="DARK"?"O":forLane(l.id).length?"W":"R"; }));
+  if (S.tl.length>240) S.tl.shift();
+}
+function drawTimeline(){
+  const cv=document.getElementById("tl"), dpr=window.devicePixelRatio||1, w=cv.clientWidth, h=170;
+  if (cv.width!==Math.round(w*dpr)){ cv.width=Math.round(w*dpr); cv.height=h*dpr; }
+  const c=cv.getContext("2d"); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,h);
+  const left=56, rowH=24, cw=(w-left-8)/240, col={G:"#22C55E",W:"#38BDF8",R:"#3F1D24",O:"#141B2B"};
+  c.font="12px 'Noto Sans Thai', 'Fira Sans', sans-serif"; c.textBaseline="middle";
+  LANES.forEach((l,i)=>{ const y=8+i*(rowH+6); c.fillStyle="#A3B1C6"; c.fillText(l.name,0,y+rowH/2);
+    c.fillStyle="#0F172A"; c.fillRect(left,y,w-left-8,rowH);
+    const off=240-S.tl.length; S.tl.forEach((row,k)=>{ c.fillStyle=col[row[i]]; c.fillRect(left+(off+k)*cw,y+3,Math.ceil(cw),rowH-6); }); });
+}
+
+// ---------------------------------------------------------------- loop & controls
+let speed=1, paused=false, last=performance.now(), acc=0;
+function frame(t){
+  let dt=Math.min(0.1,(t-last)/1000); last=t;
+  if (!paused){ acc+=dt*speed; const step=1/T.loop_hz;
+    while (acc>=step){ acc-=step; S.now+=step;
+      const due=S.timers.filter(x=>S.now>=x.at); S.timers=S.timers.filter(x=>S.now<x.at); due.forEach(x=>x.fn());
+      moveVehicles(step); tick(); S.tlAcc+=step; if (S.tlAcc>=0.25){ S.tlAcc=0; sampleTimeline(); } } }
+  render(); requestAnimationFrame(frame);
+}
+document.querySelectorAll("[data-speed]").forEach(b=>b.onclick=()=>{ speed=+b.dataset.speed; document.querySelectorAll("[data-speed]").forEach(x=>x.setAttribute("aria-pressed",x===b)); });
+document.getElementById("pause").onclick=e=>{ paused=!paused; const b=e.currentTarget; b.setAttribute("aria-pressed",paused); b.lastChild.textContent=paused?"เล่นต่อ":"หยุด"; };
+document.getElementById("reset").onclick=()=>{ reset(); S.lastRendered={}; };
+document.querySelectorAll("[data-spawn]").forEach(b=>b.onclick=()=>{
+  const k=b.dataset.spawn; if (k==="2x2"){ spawn(2); S.timers.push({at:S.now+2.6, fn:()=>spawn(2)}); } else spawn(+k); });
+const hb=document.getElementById("handBtn");
+const handDown=()=>{ S.hand.down=true; }, handUp=()=>{ S.hand.down=false; };
+hb.addEventListener("pointerdown",e=>{ hb.setPointerCapture(e.pointerId); handDown(); });
+["pointerup","pointercancel","lostpointercapture"].forEach(ev=>hb.addEventListener(ev,handUp));
+hb.addEventListener("keydown",e=>{ if ((e.key===" "||e.key==="Enter") && !e.repeat){ e.preventDefault(); handDown(); } });
+hb.addEventListener("keyup",e=>{ if (e.key===" "||e.key==="Enter"){ e.preventDefault(); handUp(); } });
+hb.addEventListener("click",e=>e.preventDefault());
+document.getElementById("incident").onclick=()=>{ spawn(2,{hes:true}); S.timers.push({at:S.now+4, fn:()=>spawn(1)}); log("เล่นเหตุการณ์ 29 ต.ค.: Manual เลน 2 ลังเล + Auto ตามมา","a"); };
+document.getElementById("goNow").onclick=()=>{ S.vehicles.forEach(v=>v.hes=false); log("คนขับเลน 2 ออกรถ","a"); };
+reset(); buildMap(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
