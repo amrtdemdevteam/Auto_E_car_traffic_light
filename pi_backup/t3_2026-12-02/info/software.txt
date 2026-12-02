@@ -1,0 +1,40 @@
+Python 3.11.2
+bitarray==3.11.0
+bitstring==4.4.0
+cffi==2.1.1
+click==8.5.0
+cryptography==50.0.2
+esp-pylib==1.1.5
+esptool==5.4.0
+iniconfig==2.3.0
+intelhex==2.3.0
+loguru==0.7.3
+markdown-it-py==4.2.0
+mdurl==0.1.2
+packaging==26.3
+paho-mqtt==2.1.0
+pluggy==1.6.0
+pycparser==3.0
+Pygments==2.21.0
+pyserial==3.5
+pytest==9.1.1
+PyYAML==6.0.3
+reedsolo==1.7.0
+rich==15.0.0
+rich-click==1.9.9
+tibs==0.5.7
+websockets==17.1
+1.0.4-debug
+ii  libmosquitto1:arm64                   2.0.11-1.2+deb12u2                  arm64        MQTT version 5.0/3.1.1/3.1 client library
+ii  libpython3-stdlib:arm64               3.11.2-1+b1                         arm64        interactive high-level object-oriented language (default python3 version)
+ii  mosquitto                             2.0.11-1.2+deb12u2                  arm64        MQTT version 5.0/3.1.1/3.1 compatible message broker
+ii  mosquitto-clients                     2.0.11-1.2+deb12u2                  arm64        Mosquitto command line MQTT clients
+ii  network-manager                       1.42.4-1+rpt1+deb12u1               arm64        network management framework (daemon and userspace tools)
+ii  python-is-python3                     3.11.2-1+deb12u1                    all          symlinks /usr/bin/python to python3
+ii  python3                               3.11.2-1+b1                         arm64        interactive high-level object-oriented language (default python3 version)
+ii  python3-kms++                         0~git20231115~065257+9ae90ce-1      arm64        C++ library for kernel mode setting - python3 bindings
+ii  python3-lgpio                         0.2.2-1~rpt1                        arm64        Control GPIO pins via gpiochip devices - python3 bindings
+ii  python3-minimal                       3.11.2-1+b1                         arm64        minimal subset of the Python language (default python3 version)
+ii  python3-packaging                     23.0-1                              all          core utilities for python3 packages
+ii  python3-venv                          3.11.2-1+b1                         arm64        venv module for python3 (default python3 version)
+ii  wayvnc                                0.9.0~dev-1                         arm64        VNC server for wlroots-based Wayland compositors

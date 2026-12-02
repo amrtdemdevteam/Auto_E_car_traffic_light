@@ -1,0 +1,25 @@
+[connection]
+id=Auto_ECar
+uuid=98f5fd3a-ee96-480c-8526-46a19d40bd69
+type=wifi
+autoconnect-priority=20
+interface-name=wlan0
+
+[wifi]
+mode=infrastructure
+ssid=Auto_ECar
+
+[wifi-security]
+key-mgmt=wpa-psk
+psk=<REMOVED - see local backup>
+
+[ipv4]
+address1=192.168.50.99/24,192.168.50.1
+dns=8.8.8.8;
+method=manual
+
+[ipv6]
+addr-gen-mode=stable-privacy
+method=auto
+
+[proxy]

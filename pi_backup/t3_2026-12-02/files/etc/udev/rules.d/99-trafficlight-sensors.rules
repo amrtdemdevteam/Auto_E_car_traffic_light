@@ -1,0 +1,13 @@
+# E-Car Traffic Light - Fixed TF-Mini USB-RS485 mapping
+
+# S1 = BG01MTP5
+SUBSYSTEM=="tty", ATTRS{serial}=="BG01MTP5", SYMLINK+="traffic-S1", GROUP="dialout", MODE="0660"
+
+# S2 = B002FH9O
+SUBSYSTEM=="tty", ATTRS{serial}=="B002FH9O", SYMLINK+="traffic-S2", GROUP="dialout", MODE="0660"
+
+# S3 = B002FQA9
+SUBSYSTEM=="tty", ATTRS{serial}=="B002FQA9", SYMLINK+="traffic-S3", GROUP="dialout", MODE="0660"
+
+# S4 = B001JZYV
+SUBSYSTEM=="tty", ATTRS{serial}=="B001JZYV", SYMLINK+="traffic-S4", GROUP="dialout", MODE="0660"

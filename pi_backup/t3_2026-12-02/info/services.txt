@@ -1,0 +1,110 @@
+UNIT FILE                          STATE   PRESET
+cups.path                          enabled enabled
+accounts-daemon.service            enabled enabled
+apparmor.service                   enabled enabled
+avahi-daemon.service               enabled enabled
+bluetooth.service                  enabled enabled
+console-setup.service              enabled enabled
+cron.service                       enabled enabled
+cups-browsed.service               enabled enabled
+cups.service                       enabled enabled
+dphys-swapfile.service             enabled enabled
+e2scrub_reap.service               enabled enabled
+fake-hwclock.service               enabled enabled
+getty@.service                     enabled enabled
+glamor-test.service                enabled enabled
+hciuart.service                    enabled enabled
+keyboard-setup.service             enabled enabled
+lightdm.service                    enabled enabled
+ModemManager.service               enabled enabled
+mosquitto.service                  enabled enabled
+networking.service                 enabled enabled
+NetworkManager-dispatcher.service  enabled enabled
+NetworkManager-wait-online.service enabled enabled
+NetworkManager.service             enabled enabled
+rp1-test.service                   enabled enabled
+rpi-display-backlight.service      enabled enabled
+rpi-eeprom-update.service          enabled enabled
+ssh.service                        enabled enabled
+sshswitch.service                  enabled enabled
+systemd-pstore.service             enabled enabled
+systemd-timesyncd.service          enabled enabled
+trafficlight-web.service           enabled enabled
+trafficlight.service               enabled enabled
+triggerhappy.service               enabled enabled
+udisks2.service                    enabled enabled
+wayvnc-control.service             enabled enabled
+wayvnc.service                     enabled enabled
+wpa_supplicant.service             enabled enabled
+avahi-daemon.socket                enabled enabled
+cups.socket                        enabled enabled
+triggerhappy.socket                enabled enabled
+nfs-client.target                  enabled enabled
+remote-fs.target                   enabled enabled
+apt-daily-upgrade.timer            enabled enabled
+apt-daily.timer                    enabled enabled
+dpkg-db-backup.timer               enabled enabled
+e2scrub_all.timer                  enabled enabled
+fstrim.timer                       enabled enabled
+logrotate.timer                    enabled enabled
+man-db.timer                       enabled enabled
+
+49 unit files listed.
+--- trafficlight
+● trafficlight.service - E-Car Traffic Light Controller
+     Loaded: loaded (/etc/systemd/system/trafficlight.service; enabled; preset: enabled)
+     Active: active (running) since Tue 2026-12-01 19:21:40 +07; 15h ago
+   Main PID: 1348 (python)
+      Tasks: 4 (limit: 1576)
+        CPU: 9min 55.128s
+--- trafficlight-web
+● trafficlight-web.service - E-Car Traffic Light Web UI (T3)
+     Loaded: loaded (/etc/systemd/system/trafficlight-web.service; enabled; preset: enabled)
+     Active: active (running) since Tue 2026-12-01 19:21:40 +07; 15h ago
+   Main PID: 1345 (python)
+      Tasks: 2 (limit: 1576)
+        CPU: 29.410s
+--- mosquitto
+● mosquitto.service - Mosquitto MQTT Broker
+     Loaded: loaded (/lib/systemd/system/mosquitto.service; enabled; preset: enabled)
+    Drop-In: /etc/systemd/system/mosquitto.service.d
+             └─trafficlight-network.conf
+     Active: active (running) since Tue 2026-12-01 19:21:40 +07; 15h ago
+       Docs: man:mosquitto.conf(5)
+--- ssh
+● ssh.service - OpenBSD Secure Shell server
+     Loaded: loaded (/lib/systemd/system/ssh.service; enabled; preset: enabled)
+     Active: active (running) since Tue 2026-12-01 19:21:33 +07; 15h ago
+       Docs: man:sshd(8)
+             man:sshd_config(5)
+    Process: 735 ExecStartPre=/usr/sbin/sshd -t (code=exited, status=0/SUCCESS)
+--- wayvnc
+● wayvnc.service - VNC Server
+     Loaded: loaded (/lib/systemd/system/wayvnc.service; enabled; preset: enabled)
+     Active: active (running) since Tue 2026-12-01 19:21:37 +07; 15h ago
+       Docs: man:wayvnc
+   Main PID: 738 (sh)
+      Tasks: 9 (limit: 1576)
+--- crontab user
+no crontab for trafficlight
+--- crontab root
+no crontab for root
+total 104
+drwxr-xr-x  2 root root 4096 Oct  2 12:31 .
+drwxr-xr-x 14 root root 4096 Jul  4  2024 ..
+-rw-r--r--  1 root root  204 Jun  7  2024 env-display.desktop
+-rw-r--r--  1 root root  227 Sep 14  2022 geoclue-demo-agent.desktop
+-rw-r--r--  1 root root 8530 Mar 23  2023 gnome-keyring-pkcs11.desktop
+-rw-r--r--  1 root root 8057 Mar 23  2023 gnome-keyring-secrets.desktop
+-rw-r--r--  1 root root 6596 Mar 23  2023 gnome-keyring-ssh.desktop
+-rw-r--r--  1 root root 2370 Jan 11  2024 lxpolkit.desktop
+-rw-r--r--  1 root root 7784 Jan 11  2024 polkit-mate-authentication-agent-1.desktop
+-rw-r--r--  1 root root  189 Apr  5  2023 pprompt.desktop
+-rw-r--r--  1 root root 8462 Dec 13  2022 print-applet.desktop
+-rw-r--r--  1 root root 5315 Feb  9  2023 pulseaudio.desktop
+-rw-r--r--  1 root root  188 Jun  7  2024 pwrkey.desktop
+-rw-r--r--  1 root root  194 Oct  2 12:31 trafficlight-kiosk.desktop
+-rw-r--r--  1 root root  134 Jul  4  2024 xcompmgr.desktop
+-rw-r--r--  1 root root  212 Sep 26  2022 xdg-user-dirs.desktop
+-rw-r--r--  1 root root  173 Jul 12  2023 xdg-user-dirs-kde.desktop
+-rw-r--r--  1 root root  185 Jun  7  2024 xwayauth.desktop
